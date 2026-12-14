@@ -1,0 +1,49 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#14392b">
+<title>Ordinal</title>
+<meta name="description" content="A private journal and daily check-in for National Service.">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" href="icon-192.png">
+<link rel="apple-touch-icon" href="icon-180.png">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="Ordinal">
+<meta name="apple-mobile-web-app-status-bar-style" content="default">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Instrument+Sans:wght@400;500;600&family=Shippori+Mincho:wght@500;600;700&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="styles.css">
+</head>
+<body>
+<div class="app">
+  <aside class="rail" aria-label="Main navigation">
+    <div class="brand"><span class="brand-mark">O</span><span class="brand-name">Ordinal</span></div>
+    <nav class="nav" id="railNav"></nav>
+    <div class="rail-foot"><button data-go="settings" id="railSet"></button></div>
+  </aside>
+  <div class="main">
+    <header class="topbar">
+      <div class="topbrand"><span class="brand-mark">O</span>Ordinal</div>
+      <label class="search">
+        <svg class="i" viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg>
+        <span class="sr">Search your logs</span>
+        <input id="q" type="search" placeholder="Search everything you have logged" autocomplete="off">
+      </label>
+      <button class="avatar" data-go="settings" id="avatar" aria-label="Settings"></button>
+    </header>
+    <main id="view" tabindex="-1"></main>
+  </div>
+</div>
+<nav class="tabbar" id="tabNav" aria-label="Main navigation"></nav>
+<div class="sliver" id="sliver" aria-label="Jump to a section"></div>
+<button class="exit-focus" id="exitFocus">Exit focus</button>
+<script src="vendor/supabase.js"></script>
+<script src="auth.js"></script>
+<script src="app.js"></script>
+<script>if ("serviceWorker" in navigator && !ORD_DEMO) navigator.serviceWorker.register("sw.js");</script>
+</body>
+</html>
