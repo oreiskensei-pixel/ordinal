@@ -516,7 +516,7 @@ function viewSettings() {
     <div class="set-row"><div><b>Voice language</b><small>For speaking instead of typing</small></div><select class="field" id="setLang" aria-label="Voice language"><option value="en-SG">English (Singapore)</option><option value="en-GB">English (UK)</option><option value="en-US">English (US)</option><option value="zh-CN">Chinese (Mandarin)</option><option value="ms-MY">Malay</option></select></div></section>
   ${sb ? (() => { const p = prof(); return `<h2 class="set-title">Account</h2><section class="card set-group">
     ${p ? `<div class="set-row"><div><b>Share check-in scores</b><small>Welfare staff see your mood, stress and energy scores and your platoon. Never your journal, Ask or Vent text. Turning this off deletes the scores already shared.</small></div>${tog("share", p.share, "Share check-in scores")}</div>` : ""}
-    <div class="set-row"><div><b>Signed in</b><small>${esc(me.email)}${p ? " · " + esc(p.company) + " " + p.platoon : ""}</small></div><button class="btn quiet sm" id="signOut">Sign out</button></div></section>`; })() : ""}
+    <div class="set-row"><div><b>Signed in</b><small>${esc(me.email)}${p ? " · " + esc(ordUnit(p)) + (p.section ? " · " + esc(p.section) : "") : ""}</small></div><button class="btn quiet sm" id="signOut">Sign out</button></div></section>`; })() : ""}
   <h2 class="set-title">Your data</h2><section class="card set-group">
     <div class="set-row"><div><b>Erase everything</b><small>Removes entries, vents, check-ins and settings from this device${sb ? ", and any scores you shared" : ""}</small></div><button class="btn danger sm" id="eraseBtn">Erase all data</button></div></section>
   <p class="muted small" style="margin-top:22px">Ordinal is a prototype and not an official MINDEF or SAF service. Companion replies are scripted samples for now.</p>`;
@@ -675,7 +675,7 @@ async function start() {
     if (!data.session?.user) { applySettings(); ordAuthScreen(sb, { recruit: true, sub: "Your journal stays on this phone. Welfare staff see your check-in scores only if you turn sharing on." }); return; }
     me = data.session.user; P = "ord." + me.id + ".";
     // not awaited: offline, the app opens from the cached profile instead of waiting on the network
-    sb.from("profiles").select("name,company,platoon,share").eq("id", me.id).maybeSingle().then(({ data: p, error }) => {
+    sb.from("profiles").select("name,company,platoon,section,share").eq("id", me.id).maybeSingle().then(({ data: p, error }) => {
       if (error) return;
       store.set("profile", p);
       if (p?.name && !getSet().name) { store.set("settings", { ...getSet(), name: p.name.split(" ")[0].slice(0, 24) }); applySettings(); }

@@ -6,7 +6,10 @@
 const D = 550, WIN = 7, TODAY = D - 1, DAY = 864e5;
 let ENROLLED = 2960; // D: days since the programme launched
 const RANGES = [[7, "7 days"], [30, "30 days"], [91, "3 months"], [182, "6 months"], [365, "1 year"], [D, "All time"]];
-const COMPANIES = ["Alpha", "Bravo", "Charlie", "Delta", "Echo", "Support"], PLT = 4, PER = 100, N = COMPANIES.length * PLT * PER;
+let COMPANIES = ["Alpha", "Bravo", "Charlie", "Delta", "Echo", "Support"], PLT = 4; // sample units; live data switches to the real ones in loadReal
+const PER = 100, N = COMPANIES.length * PLT * PER;
+let plName = (c, k) => COMPANIES[c] + " " + (k + 1), coName = c => COMPANIES[c] + " Company";
+const LIVE_PLT = [["1", "Platoon 1"], ["2", "Platoon 2"], ["3", "Platoon 3"], ["4", "Platoon 4"], ["5", "Platoon 5"], ["Taskforce", "Taskforce"]]; // same as ORD_PLATOONS in auth.js
 const FACTORS = ["Sleep", "Duty roster", "Fitness / IPPT", "Family", "Commander", "Peers", "Health / injury", "Finances"];
 const BANDS = [
   { label: "Stable", min: 0, color: "#3c7d5f" },
@@ -114,12 +117,13 @@ function generate() {
 /* ---------- live data ---------- */
 const APP_FACTOR = { "Sleep": 0, "Duty or training": 1, "Fitness": 2, "Family and home": 3, "Commanders": 4 }; // app check-in answers to FACTORS
 function loadReal(profiles, rows) {
+  COMPANIES = ["AOF 1st Coy"]; PLT = LIVE_PLT.length; plName = (c, k) => LIVE_PLT[k][1]; coName = c => COMPANIES[c];
   people.length = 0; Object.keys(byId).forEach(k => delete byId[k]);
   [mood, stress, energy, sleep2, H].forEach(a => a.fill(0)); factor.fill(-1);
   const idx = {};
   profiles.forEach(pr => {
-    const co = COMPANIES.indexOf(pr.company); if (co < 0 || people.length >= N) return; // shortcut: capped at N (2,400) recruits, raise N past that
-    const p = { i: people.length, id: "R-" + pr.id.slice(0, 8).toUpperCase(), co, pl: pr.platoon - 1, unit: pr.company + " " + pr.platoon, name: pr.name };
+    const co = COMPANIES.indexOf(pr.company), pl = LIVE_PLT.findIndex(x => x[0] === pr.platoon); if (co < 0 || pl < 0 || people.length >= N) return; // shortcut: capped at N (2,400) recruits, raise N past that
+    const p = { i: people.length, id: "R-" + pr.id.slice(0, 8).toUpperCase(), co, pl, unit: LIVE_PLT[pl][1], name: pr.name, section: pr.section || "" }; // name and section are typed by recruits: always esc()
     people.push(p); byId[p.id] = p; idx[pr.id] = p.i;
   });
   rows.forEach(c => {
@@ -185,8 +189,8 @@ function boot() {
   const ago = d => d < 0 ? "Never" : d === TODAY ? "Today" : d === TODAY - 1 ? "Yesterday" : (TODAY - d) + " days ago";
   const groupsFor = () => st.co < 0
     ? COMPANIES.map((name, c) => ({ name, ps: people.filter(p => p.co === c) }))
-    : Array.from({ length: PLT }, (_, k) => ({ name: COMPANIES[st.co] + " " + (k + 1), ps: people.filter(p => p.co === st.co && p.pl === k) }));
-  const platoons = () => (st.co < 0 ? COMPANIES.map((_, c) => c) : [st.co]).flatMap(c => Array.from({ length: PLT }, (_, k) => ({ name: COMPANIES[c] + " " + (k + 1), ps: people.filter(p => p.co === c && p.pl === k) })));
+    : Array.from({ length: PLT }, (_, k) => ({ name: plName(st.co, k), ps: people.filter(p => p.co === st.co && p.pl === k) }));
+  const platoons = () => (st.co < 0 ? COMPANIES.map((_, c) => c) : [st.co]).flatMap(c => Array.from({ length: PLT }, (_, k) => ({ name: plName(c, k), ps: people.filter(p => p.co === c && p.pl === k) })));
 
   /* period: scores need a full 7-day window, so the earliest usable day is WIN */
   const rangeName = () => RANGES.find(x => x[0] === st.range)[1];
@@ -334,7 +338,7 @@ function boot() {
         ${legend(HEAT[theme()].map((c, k) => [c, k === 0 ? "Under 25" : k === 5 ? "45 and over" : `${20 + k * 5} to ${24 + k * 5}`]))}</section>
       <section class="card"><div class="card-head"><h2>Highest scores right now</h2><button class="btn quiet sm" data-tab="flagged">See all</button></div>
         <div class="scroll"><table class="t"><thead><tr><th>Level</th><th class="n">Score</th><th>Recruit</th><th>Unit</th><th>Why flagged</th><th>Status</th></tr></thead>
-        <tbody>${top.map(p => { const s = scoreAt(p.i, TODAY), b = bandOf(s.score); return `<tr class="trow r${b}" data-open="${p.id}"><td>${pill(b)}</td><td class="n">${s.score}</td><td class="id"><button data-open="${p.id}">${p.name ? esc(p.name) : p.id}</button></td><td>${p.unit}</td><td class="why">${reasons(s).join(" · ")}</td><td>${STATUS[caseOf(p).status]}</td></tr>`; }).join("")}</tbody></table></div></section>`;
+        <tbody>${top.map(p => { const s = scoreAt(p.i, TODAY), b = bandOf(s.score); return `<tr class="trow r${b}" data-open="${p.id}"><td>${pill(b)}</td><td class="n">${s.score}</td><td class="id"><button data-open="${p.id}">${p.name ? esc(p.name) : p.id}</button></td><td>${p.unit}${p.section ? " · " + esc(p.section) : ""}</td><td class="why">${reasons(s).join(" · ")}</td><td>${STATUS[caseOf(p).status]}</td></tr>`; }).join("")}</tbody></table></div></section>`;
   }
 
   /* ---------- Flagged ---------- */
@@ -343,7 +347,7 @@ function boot() {
     const q = st.q.trim().toLowerCase();
     const from = pFrom();
     const rows = scope().map(p => { const s = now(p); let pk = 0; for (let d = from; d <= TODAY; d++) pk = Math.max(pk, H[p.i * D + d]); return { p, s, b: bandOf(s), d: s - H[p.i * D + from], pk, c: caseOf(p) }; })
-      .filter(r => st.bands.has(r.b) && statusOk(r.c.status) && (!q || r.p.id.toLowerCase().includes(q) || (r.p.name || "").toLowerCase().includes(q) || r.p.unit.toLowerCase().includes(q)));
+      .filter(r => st.bands.has(r.b) && statusOk(r.c.status) && (!q || r.p.id.toLowerCase().includes(q) || (r.p.name || "").toLowerCase().includes(q) || (r.p.section || "").toLowerCase().includes(q) || r.p.unit.toLowerCase().includes(q)));
     const sorts = { score: (a, b) => b.s - a.s, change: (a, b) => b.d - a.d, unit: (a, b) => a.p.unit.localeCompare(b.p.unit) || b.s - a.s, quiet: (a, b) => lastSeen(a.p) - lastSeen(b.p) || b.s - a.s };
     return rows.sort(sorts[st.sort]);
   }
@@ -369,7 +373,7 @@ function boot() {
       <div class="scroll"><table class="t"><thead><tr><th>Level</th><th class="n">Score</th><th>Recruit</th><th>Unit</th><th class="n">Mood</th><th class="n">Stress</th><th class="n">Sleep</th><th class="n">Change, ${rangeName().toLowerCase()}</th><th class="n">Peak</th><th>Why flagged</th><th>Last check-in</th><th>Status</th></tr></thead>
       <tbody>${shown.map(({ p, s, b, d, pk, c }) => { const sc = scoreAt(p.i, TODAY), w = sc.cur.n ? sc.cur : sc.prev; return `<tr class="trow r${b}" data-open="${p.id}">
         <td>${pill(b)}</td><td class="n"><span class="scorebar">${s}<span><i style="width:${s}%;background:${BANDS[b].color}"></i></span></span></td>
-        <td class="id"><button data-open="${p.id}">${p.name ? esc(p.name) : p.id}</button></td><td>${p.unit}</td>
+        <td class="id"><button data-open="${p.id}">${p.name ? esc(p.name) : p.id}</button></td><td>${p.unit}${p.section ? " · " + esc(p.section) : ""}</td>
         <td class="n">${fx(w.m)}</td><td class="n">${fx(w.s)}</td><td class="n">${fx(w.sl)}h</td>
         <td class="n"><span class="delta ${d > 0 ? "up" : "down"}">${sign(d)}</span></td><td class="n">${pk}</td><td class="why">${reasons(sc).join(" · ") || "-"}</td>
         <td>${ago(lastSeen(p))}</td><td>${STATUS[c.status]}${c.to ? `<br><small class="muted">${esc(c.to)}</small>` : ""}</td></tr>`; }).join("") || `<tr><td colspan="12" class="muted">No recruits match these filters.</td></tr>`}</tbody></table></div>
@@ -417,7 +421,7 @@ function boot() {
     const pfl = flg.length ? partAvg(flg) : PARTS.map(() => 0), pstb = stb.length ? partAvg(stb) : PARTS.map(() => 0);
     const topDriver = PARTS.map((x, j) => [x[0], pfl[j] / x[1]]).sort((a, b) => b[1] - a[1]);
 
-    const scopeName = st.co < 0 ? "All companies" : COMPANIES[st.co] + " Company";
+    const scopeName = st.co < 0 ? "All companies" : coName(st.co);
     view.innerHTML = `${rangeBar()}<div class="report">
       <section class="card"><div class="card-head"><h2>Welfare statistical report<small>${scopeName} · ${rangeName()} (${periodText()}) · generated ${new Date().toLocaleString("en-SG", { dateStyle: "medium", timeStyle: "short" })}</small></h2>
         <div class="row-btns no-print"><button class="btn ghost sm" data-export="all">Copy CSV</button></div></div>
@@ -482,7 +486,7 @@ function boot() {
     const rows = []; for (let d = TODAY; d > TODAY - 7; d--) { const k = p.i * D + d; rows.push(`<tr><td>${fmtD(d)}</td>${mood[k] ? `<td class="n">${mood[k]}</td><td class="n">${stress[k]}</td><td class="n">${energy[k]}</td><td class="n">${fx(sleep2[k] / 2)}</td><td>${factor[k] >= 0 ? FACTORS[factor[k]] : "-"}</td>` : `<td colspan="5" class="muted">No check-in</td>`}</tr>`); }
     const dr = $("drawer");
     dr.innerHTML = `
-      <div class="d-head"><div>${pill(b)}<h2>${p.name ? esc(p.name) : p.id}</h2><p class="muted small">${p.name ? p.id + " · " : ""}${p.unit} · ${COMPANIES[p.co]} Company · last check-in ${ago(lastSeen(p)).toLowerCase()}</p></div><button class="btn quiet sm" data-close>Close</button></div>
+      <div class="d-head"><div>${pill(b)}<h2>${p.name ? esc(p.name) : p.id}</h2><p class="muted small">${p.name ? p.id + " · " : ""}${p.unit}${p.section ? " · " + esc(p.section) : ""} · ${coName(p.co)} · last check-in ${ago(lastSeen(p)).toLowerCase()}</p></div><button class="btn quiet sm" data-close>Close</button></div>
       <p class="privacy">Check-in scores only. Journal, Ask and Vent entries stay on the recruit's device.</p>
       <div class="d-score"><span class="big">${sc.score}</span><span class="muted">of 100 hardship</span><span class="delta ${d7 > 0 ? "up" : "down"}">${sign(d7)} vs 7 days ago</span></div>
       <div class="chart">${personChart(p)}</div>
@@ -567,10 +571,10 @@ function boot() {
   async function fetchReal() {
     const since = new Date(t0.getTime() - TODAY * DAY), iso = since.getFullYear() + "-" + String(since.getMonth() + 1).padStart(2, "0") + "-" + String(since.getDate()).padStart(2, "0");
     const [pr, ck, cnt] = await Promise.all([
-      pages(() => sb.from("profiles").select("id,name,company,platoon").eq("share", true).order("id")),
+      pages(() => sb.from("profiles").select("id,name,company,platoon,section").eq("share", true).order("id")),
       pages(() => sb.from("checkins").select("user_id,day,mood,stress,energy,factor").gte("day", iso).order("user_id").order("day")),
       sb.rpc("recruit_count")]);
-    loadReal(pr, ck); rowCount = ck.length; ENROLLED = cnt.data ?? people.length;
+    loadReal(pr, ck); fillUnits(); rowCount = ck.length; ENROLLED = cnt.data ?? people.length;
   }
   async function tickReal() {
     const before = new Map(people.map(p => [p.id, bandOf(now(p))])), n0 = rowCount;
@@ -598,7 +602,8 @@ function boot() {
     if (sb && !people.length) return empty();
     st.pending = 0; ({ overview: renderOverview, flagged: renderFlagged, report: renderReport })[st.tab](); chrome();
   }
-  $("unit").innerHTML = `<option value="-1">All companies</option>` + COMPANIES.map((c, k) => `<option value="${k}">${c} Company</option>`).join("");
+  const fillUnits = () => { $("unit").innerHTML = `<option value="-1">All companies</option>` + COMPANIES.map((c, k) => `<option value="${k}">${coName(k)}</option>`).join(""); $("unit").value = st.co; };
+  fillUnits();
   document.addEventListener("click", e => {
     const t = e.target.closest("button, [data-open], [data-tab]"); if (!t) { if (!$("notif").hidden && !e.target.closest("#notif")) { $("notif").hidden = true; $("bell").setAttribute("aria-expanded", false); } return; }
     const ds = t.dataset;
@@ -650,6 +655,7 @@ function boot() {
     $("dataBtn").textContent = demo ? "Demo data" : "Live data"; $("dataBtn").setAttribute("aria-pressed", demo);
     $("dataBtn").title = demo ? "Showing sample recruits. Click for live data." : "Showing recruits who share. Click for sample data.";
     if (demo) { sb = null; generate(); seedNotes(); render(); setLive(true); return; }
+    st.co = 0; // one real company: open on it so the report compares its platoons
     try { await fetchReal(); } catch { view.innerHTML = `<section class="card" style="max-width:560px;margin:40px auto"><h2>Could not load check-ins</h2><p class="muted">Check your connection and reload.</p></section>`; return; }
     if (!people.length) empty(); else render();
     setLive(true);

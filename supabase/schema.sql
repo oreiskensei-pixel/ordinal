@@ -4,8 +4,9 @@
 create table public.profiles (
   id uuid primary key references auth.users on delete cascade,
   name text not null default '' check (char_length(name) <= 40),
-  company text not null check (company in ('Alpha','Bravo','Charlie','Delta','Echo','Support')),
-  platoon smallint not null check (platoon between 1 and 4),
+  company text not null constraint profiles_company_check check (company = 'AOF 1st Coy'),
+  platoon text not null constraint profiles_platoon_check check (platoon in ('1','2','3','4','5','Taskforce')),
+  section text check (char_length(section) <= 40), -- optional, typed by the recruit
   share boolean not null default false,
   created_at timestamptz not null default now()
 );
@@ -44,8 +45,9 @@ create function public.handle_new_user() returns trigger
 language plpgsql security definer set search_path = '' as $$
 begin
   if new.raw_user_meta_data ? 'company' then
-    insert into public.profiles (id, name, company, platoon)
-    values (new.id, coalesce(new.raw_user_meta_data ->> 'name', ''), new.raw_user_meta_data ->> 'company', (new.raw_user_meta_data ->> 'platoon')::smallint);
+    insert into public.profiles (id, name, company, platoon, section)
+    values (new.id, coalesce(new.raw_user_meta_data ->> 'name', ''), new.raw_user_meta_data ->> 'company', new.raw_user_meta_data ->> 'platoon',
+            nullif(btrim(new.raw_user_meta_data ->> 'section'), ''));
   end if;
   return new;
 end $$;
