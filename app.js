@@ -98,29 +98,165 @@ const SOURCES = {
   mh: "Sample: MINDEF mental well-being resources", med: "Sample: Reporting sick and medical status", leave: "Sample: Bookout and leave policy"
 };
 
-/* ---------- companion engine (scripted) ---------- */
+/* ---------- companion engine (scripted: runs on the phone, no AI service, nothing is sent anywhere) ---------- */
+const WA_NUM = "6587090679", WA_SHOW = "8709 0679"; // referral contact, WhatsApp
 const OFFTOPIC = /\b(recipe|bitcoin|crypto|football|premier league|movie|homework|stock|stocks|holiday plan|game cheats?)\b/i;
-const CRISIS = /(suicid|kill myself|end it all|hurt myself|self.?harm|want to die|don'?t want to be here)/i;
+const CRISIS = /(suicid|kill myself|end it all|end my life|hurt myself|self.?harm|want to die|better off dead|no reason to live|don'?t want to (be here|live))/i;
+const NUMW = { one: 1, two: 2, three: 3, four: 4, five: 5, six: 6, seven: 7, eight: 8, a: 1, an: 1, few: 3, several: 3 };
+const num = s => NUMW[s] ?? parseFloat(s);
+const TOPICS = [ // first match leads the reply; later matches are mentioned
+  ["abuse", "how you are being treated", /(hit me|hits me|punch|slap|kick(ed)? me|beat me|touch(ed|es)? me|harass|threaten|ragg|bull(y|ied|ying)|humiliat|picked on|targeted)/],
+  ["help", "talking to someone", /(talk to someone|someone to talk|who can i talk|need help|need someone|counsell?or|psycholog|therapist)/],
+  ["panic", "panic", /(panic attack|can'?t breathe|heart (racing|pounding)|chest (tight|pain)|hyperventilat)/],
+  ["sleep", "sleep", /(sleep|tired|fatigue|exhaust|insomnia|switch off|nightmare|guard duty|no rest|knock(ed)? out)/],
+  ["leader", "your commanders", /(sergeant|commander|\bsir\b|\bencik\b|scold|shout|called me out|embarrass|unfair|tekan|punish|extra duty|confined)/],
+  ["injury", "injury and fitness", /(ippt|injur|shin|knee|ankle|back pain|sore|pain|medic|\bmo\b|fitness|route march|push.?ups?|sit.?ups?|excuse|light duty)/],
+  ["money", "money", /(money|allowance|debt|loan|bills?|afford|financ|broke|pay ?day)/],
+  ["family", "family and home", /(family|wedding|funeral|book ?out|girlfriend|boyfriend|break ?up|broke up|parents|\bmum\b|\bmom\b|\bdad\b|grand(ma|pa|mother|father)|miss home|homesick|\bleave\b)/],
+  ["peers", "your section mates", /(lonely|alone|no friends|don'?t fit|left out|bunk ?mates?|section mates|nobody talks|outsider)/],
+  ["low", "low mood", /(\bsad\b|depress|hopeless|empty|numb|not good enough|worthless|useless|failure|\bcry|crying|give up)/],
+  ["stress", "stress", /(stress|anxious|anxiety|worried|worry|overwhelm|cannot cope|can'?t cope|pressure|nervous)/],
+  ["ord", "your ORD countdown", /(\bord\b|countdown|bored|pointless|waste of time|motivat|how long more|days left)/]
+];
+function companionContext() { // everything here comes from this phone
+  const s = getSet(), p = prof(), logs = store.get("logs", {}), o = ordInfo();
+  const wk = (from, n) => Array.from({ length: n }, (_, i) => logs[isoDay(addDays(new Date(), -from - i))]).filter(Boolean);
+  const mean = (a, k) => { const v = a.map(l => l[k]).filter(Boolean); return v.length ? avg(v) : null; };
+  const w = wk(0, 7), pw = wk(7, 7), fac = {};
+  w.forEach(l => { if (l.mood && l.mood <= 2 && l.factor && l.factor !== "Something else") fac[l.factor] = (fac[l.factor] || 0) + 1; });
+  return {
+    name: s.name.trim().split(" ")[0], section: p?.section || "", platoon: p ? (p.platoon === "Taskforce" ? "Taskforce" : "Platoon " + p.platoon) : "",
+    n: w.length, mood: mean(w, "mood"), moodPrev: mean(pw, "mood"), stress: mean(w, "stress"), energy: mean(w, "energy"),
+    rough: w.filter(l => l.mood && l.mood <= 2).length, factor: Object.entries(fac).sort((a, b) => b[1] - a[1])[0]?.[0] || null,
+    left: o.left, done: o.done, pct: Math.round(o.pct * 100)
+  };
+}
 function mockReply(text) {
-  const t = text.toLowerCase();
-  if (CRISIS.test(t)) return { text: "I am taking what you wrote seriously. You do not have to carry this alone, and it is right to speak to someone today.\n\nTell your commander, platoon buddy or the nearest medical officer that you need support. If you are in immediate danger, call 995.", flag: "Official SAF and MINDEF support channels will be listed here once verified against the official sources. Helpline numbers are not shown yet.", sources: ["mh"] };
-  if (OFFTOPIC.test(t)) return { text: "That sits outside what I am set up for. I only cover National Service matters: your well-being, routines, expectations and the support available to you. Tell me what is going on in camp or on duty and I will help from there.", sources: [] };
-  if (/(sleep|tired|fatigue|exhaust|four hours|insomnia|switch off)/.test(t)) return { text: "Assessment: sustained sleep loss during duty cycles is a recognised risk to both performance and mood. This is a normal response to a heavy roster, not a personal weakness.\n\nWhat guidance points to: protect rest where the schedule allows, flag fatigue to your section commander before it affects safety, and use authorised rest periods fully.\n\nNext step: note your hours for the next three days. If it stays under five hours, raise it with your commander or the medical officer.", sources: ["rest", "chain"] };
-  if (/(sergeant|commander|sir\b|scolded|shouted|called me out|embarrass|bully|unfair)/.test(t)) return { text: "Assessment: being corrected in front of peers is uncomfortable, and replaying it is common. Strict standards are part of training, but treatment that is abusive is not acceptable.\n\nWhat guidance points to: you can raise concerns through your platoon commander or the unit's feedback channels, without penalty for doing so in good faith.\n\nNext step: write down what was said and when. Decide whether this was firm correction or something that crossed a line, and I can help you word a conversation either way.", sources: ["chain", "mh"] };
-  if (/(ippt|injur|shin|sore|pain|medic|fitness|route march)/.test(t)) return { text: "Assessment: training through an unresolved injury risks making it worse and can affect your test outcome.\n\nWhat guidance points to: report persistent pain to the unit medic or doctor, who can assess you and decide on status. Reporting sick for a genuine issue is the correct procedure.\n\nNext step: see the medic before the retest, and tell me how it goes.", sources: ["med"] };
-  if (/(family|wedding|book ?out|girlfriend|parents|miss home|leave)/.test(t)) return { text: "Assessment: missing family milestones is one of the more common emotional costs of service, and it deserves acknowledgment.\n\nWhat guidance points to: bookout and leave rules differ by unit and schedule, so ask your commander early about the dates that matter most to you.\n\nNext step: list the next three dates you want to protect, and we can plan how to raise them.", sources: ["leave", "mh"] };
-  if (/(stress|anxious|anxiety|worried|overwhelm|cannot cope|can't cope|panic)/.test(t)) return { text: "Assessment: what you describe sounds like accumulated stress rather than a single event. Naming it early helps.\n\nWhat guidance points to: you are encouraged to speak up early. Your buddy, commander or the unit's support personnel are valid first points of contact.\n\nNext step: rate your stress out of 10 right now and tell me the biggest contributor. I will track it so we can see the pattern.", sources: ["mh", "chain"] };
-  return { text: "Understood. Tell me a little more: what happened, how it affected you, and how long it has been going on. I will map it to the relevant guidance and help you decide a next step.", sources: [] };
+  const t = text.toLowerCase(), c = companionContext();
+  const hi = c.name ? c.name + ", " : "", cap = s => s[0].toUpperCase() + s.slice(1);
+  const hrs = /(\d+(?:\.\d+)?|one|two|three|four|five|six)\s*(?:hours?|hrs?|h)\b/.exec(t), slept = hrs ? num(hrs[1]) : null;
+  const dur = /(\d+|a|an|few|several|two|three|four|five|six|seven|eight)\s*(days?|weeks?|months?)/.exec(t), weeks = dur ? num(dur[1]) * (dur[2][0] === "w" ? 1 : dur[2][0] === "m" ? 4 : 1 / 7) : null;
+  const where = c.section ? `in ${c.section} (${c.platoon})` : c.platoon ? `in ${c.platoon}` : "in your section";
+  const persistent = c.rough >= 3 || (c.stress >= 4 && c.n >= 3) || (weeks != null && weeks >= 2);
+  const referral = why => `${why} message ${WA_SHOW} on WhatsApp. You can tap the button below. It is a real person, and you can say as much or as little as you want.`;
+  const trend = () => {
+    if (!c.n) return "";
+    if (c.rough >= 3) return `Your check-ins show ${c.rough} rough days out of the last ${c.n}${c.factor ? `, and "${c.factor}" is what weighed on you most` : ""}. That is a pattern, not a one-off.`;
+    if (c.mood && c.moodPrev && c.mood < c.moodPrev - .5) return `Your mood check-ins have dipped this week, from ${c.moodPrev.toFixed(1)} to ${c.mood.toFixed(1)} out of 5.`;
+    if (c.stress && c.stress >= 4) return `Your stress check-ins have averaged ${c.stress.toFixed(1)} out of 5 this week, which is high.`;
+    if (c.mood && c.mood >= 3.5) return `Your check-ins this week have mostly been steady (mood ${c.mood.toFixed(1)} out of 5), so it makes sense that this one stands out.`;
+    return "";
+  };
+  const past = getEntries().filter(e => e.type === "chat" && e.reply).map(e => e.text.toLowerCase());
+  const hits = TOPICS.filter(([, , re]) => re.test(t)), main = hits[0];
+  const also = hits.slice(1).filter(h => !(main[0] === "abuse" && h[0] === "leader")).slice(0, 2).map(h => h[1]); // abuse already covers the commander
+  const repeat = main ? past.filter(p => main[2].test(p)).length : 0;
+  const tail = [];
+  if (repeat >= 2) tail.push(`This is the ${repeat + 1}${repeat + 1 === 3 ? "rd" : "th"} time ${main[1]} has come up here. When something keeps coming back, it is worth talking it through with someone.`);
+  if (also.length) tail.push(`You also mentioned ${also.join(" and ")}. Ask me about ${also.length > 1 ? "those" : "that"} next when you are ready.`);
+  const out = (parts, sources, refer) => {
+    const why = refer === true ? "If you want to talk this through," : refer;
+    const r = { text: [...parts, ...tail].filter(Boolean).join("\n\n"), sources };
+    if (refer) { r.text += "\n\n" + referral(why); r.contact = true; }
+    return r;
+  };
+
+  if (CRISIS.test(t)) return {
+    text: `${hi}thank you for telling me. What you wrote matters, and you do not have to carry it alone or wait until it gets worse.\n\nIf you might act on these thoughts or are in danger right now, call 995, or tell the nearest person in camp (your buddy, the duty commander or the medical centre) straight away. The Samaritans of Singapore are also there 24 hours a day on 1767.\n\nPlease also message ${WA_SHOW} on WhatsApp now. You can tap the button below. You do not need the right words. "I need to talk" is enough.`,
+    sources: ["mh"], contact: true
+  };
+  if (OFFTOPIC.test(t)) return { text: `That sits outside what I am set up for${c.name ? ", " + c.name : ""}. I cover National Service matters: sleep and duty, your commanders, fitness and injuries, family and bookout, stress and mood, and the support available to you.\n\nTell me what is going on in camp and I will help from there.`, sources: [] };
+
+  switch (main?.[0]) {
+  case "abuse": return out([
+    `${hi}what you are describing should not be happening. Firm correction is part of training. Being hit, threatened, touched or picked on is not, whoever it comes from.`,
+    "What helps right now:\n1. Write down what happened, when, where and who saw it, while it is fresh. Keep it on this phone.\n2. Stay near your buddy, and avoid being alone with the person involved where you can.\n3. You can report it without being penalised for raising a genuine concern.",
+    trend()], ["chain", "mh"], "This needs a person, not just an app. Please");
+  case "help": return out([
+    `${hi}asking for someone to talk to is the right move, and it is a strong one.`,
+    trend() || "You do not need a crisis to reach out. Feeling stuck, tired of coping alone, or just wanting a second opinion are all good reasons."],
+    ["mh"], "To talk to someone,");
+  case "panic": return out([
+    `${hi}a racing heart, tight chest or trouble breathing is frightening, especially in the middle of training. A panic attack peaks within about ten minutes and then passes, even though it feels like it will not.`,
+    "When it hits:\n1. Box breathing: in for 4, hold for 4, out for 4, hold for 4. Repeat four times.\n2. Ground yourself: name 5 things you can see, 4 you can touch, 3 you can hear.\n3. If you have chest pain, are not sure it is panic, or it happens during exertion, report to the medic. Chest pain always gets checked.",
+    trend()], ["mh", "med"], persistent || repeat >= 1 ? "Panic that keeps coming back is very treatable with support. To get that started," : true);
+  case "sleep": {
+    const short = slept != null && slept < 6;
+    return out([
+      `${hi}${slept != null ? `${slept} hour${slept === 1 ? "" : "s"} ${short ? "is well short of" : "is close to"} the 7 to 8 hours your body needs to recover from training` : "running on too little sleep wears down both your mood and your reactions"}${/guard duty/.test(t) ? ", and guard duty rosters make it hard to catch up" : ""}. This is a normal response to a heavy schedule, not a weakness.`,
+      trend(),
+      `What helps:\n1. Use every authorised rest period, even 20 minutes. Short naps of 20 minutes or less refresh you without leaving you groggy.\n2. ${/switch off|thinking|mind|worr/.test(t) ? "Before lights out, write the thoughts going round your head on your phone, with one next step for each. It tells your brain it can let go." : "Stop caffeine about six hours before you plan to sleep."}\n3. If you are not asleep after about 20 minutes, sit up quietly and breathe slowly (in 4, out 6) instead of lying there checking the time.`,
+      `Safety first: if you catch yourself nodding off during weapon handling, driving or live firing, tell your section commander immediately. That is a safety issue, not complaining.${short ? " If you are under 5 hours for three nights running, raise it with your commander or the medical officer." : ""}`],
+      ["rest", "chain"], persistent || (slept != null && slept < 4) ? "Sleep this short for this long needs a proper look. If you want help raising it," : false);
+  }
+  case "leader": {
+    const crossed = /(swear|vulgar|insult|call(ed)? me (stupid|useless|names)|threat|punish|extra duty|confined|personal)/.test(t);
+    return out([
+      `${hi}${/called me out|in front|embarrass/.test(t) ? "being corrected in front of everyone stings, and replaying it afterwards is very common" : "friction with a commander can make every day feel heavier"}. Strict standards are part of training. ${crossed ? "But insults, threats, or punishments outside the rules cross a line." : "Correction about your work is normal. Insults, threats, or punishments outside the rules are not."}`,
+      trend(),
+      `What helps:\n1. Separate the message from the delivery. Is there one thing about the drill or kit you can fix? Fixing it is the fastest way to change how they see you.\n2. If you want to clear the air, ask for two minutes after parade: "Sir, I want to get this right. What should I do differently?" It shows initiative, not weakness.\n3. Write down what was said and when, in case you need it later.`,
+      `If it has crossed a line, you can raise it with your platoon commander or through the unit's feedback channels without being penalised for doing so in good faith.`],
+      ["chain", "mh"], crossed || persistent ? "If this keeps happening or crossed a line, do not handle it alone. Please" : false);
+  }
+  case "injury": {
+    if (!/(injur|shin|knee|ankle|pain|sore|swell|hurt|medic|\bmo\b|excuse|light duty|sprain)/.test(t)) return out([ // fitness or IPPT with no injury
+      `${hi}${/stress|worr|nervous|scared|afraid|fail/.test(t) ? "nerves before IPPT are normal, and most of the result is decided by the weeks before, not the day itself" : "IPPT and fitness are very trainable in a few weeks if you train little and often"}.`,
+      "A simple plan for the next few weeks:\n1. 2.4 km: two interval sessions a week (for example 6 x 400 m at a pace faster than your target, with 90 seconds of walking between) and one easy 3 to 4 km run.\n2. Push-ups and sit-ups: short sets through the day (for example 5 sets at about two-thirds of your maximum) instead of one big session. Practise the exact test form, since reps that do not count waste energy.\n3. The two days before: easy movement only, sleep well, eat normally. Nothing new on test day.",
+      trend()], ["med"], persistent ? true : false);
+    const acute = /(swell|sharp|can'?t (walk|stand|bend|put weight)|limp|pop(ped)?|numb|tingl)/.test(t), ippt = /(ippt|push.?ups?|sit.?ups?|2\.4|run)/.test(t);
+    return out([
+      `${hi}${acute ? "sharp pain, swelling, numbness or not being able to put weight on it are signs to get checked now, not to train through" : "pushing through pain can turn a small strain into weeks out of training"}${/shin/.test(t) ? ". Shin pain that gets worse with each march or run is often shin splints or a stress injury, and both need rest to heal" : ""}.`,
+      `What to do:\n1. Report sick at the next sick parade and describe exactly where it hurts, since when, and what makes it worse. Reporting sick for a real problem is the correct procedure, not skiving.\n2. Until you are seen: rest it, ice it for 15 minutes a few times a day, and do not run on it.${ippt ? "\n3. For IPPT, one rested and recovered attempt beats a retest on an injury. Once you are cleared: two interval runs a week (for example 6 x 400 m), and push-ups and sit-ups in short sets through the day rather than one big session." : ""}`,
+      trend()], ["med"], persistent ? "If this is getting you down as well," : false);
+  }
+  case "money": return out([
+    `${hi}money worries follow you into camp and make everything else harder to focus on. You are not the only one in ${where.replace(/^in /, "")} dealing with this.`,
+    "What helps:\n1. List what comes in (your allowance and anything else) and what must go out each month. Seeing the actual gap is the first step.\n2. If there is a debt, call the lender before you miss a payment. Most will agree a plan when you ask early.\n3. Your unit can point you to financial assistance schemes for servicemen and their families.",
+    trend()], ["mh"], "Financial help usually needs a person to point you the right way. For that,");
+  case "family": {
+    const breakup = /(break ?up|broke up|girlfriend|boyfriend)/.test(t), loss = /(funeral|passed away|died|sick|hospital)/.test(t);
+    return out([
+      `${hi}${loss ? "being away when someone at home is ill or has passed away is one of the hardest parts of service. Please be gentle with yourself" : breakup ? "relationships are hard to hold together when you only see each other at bookout, and it hurts either way" : "missing time with family is one of the most common costs of service, and it is fair to feel it"}.`,
+      trend(),
+      `What helps:\n1. ${loss ? "Tell your commander today. Compassionate leave exists for exactly this, and they would rather know." : "Pick the dates that matter most in the next two months and ask your commander early. Leave is easier to arrange with notice."}\n2. ${breakup ? "Give it a few days before any big conversation over text. Talk to a buddy you trust tonight." : "Set a regular time to call home, even five minutes. Something to look forward to makes the week feel shorter."}\n3. ${c.done < 70 ? "The first weeks away are usually the hardest. It tends to ease after BMT as routines settle." : `You are ${c.pct}% of the way through service. ${c.left} days to go.`}`],
+      ["leave", "mh"], loss || persistent ? (loss ? "If you want support while you deal with this," : true) : false);
+  }
+  case "peers": return out([
+    `${hi}feeling on the outside of the group ${where} is lonely, especially when you live, eat and train together all day.`,
+    trend(),
+    "What helps:\n1. Pick one person, not the whole group. Offer help with something small: kit, area cleaning, a run partner. Friendships in camp usually start from shared work.\n2. Use downtime together: meals, the canteen, the walk to training. Short, regular moments matter more than big ones.\n3. If you are being deliberately left out or picked on, that is different. Tell me more and we can look at it properly."],
+    ["mh"], persistent ? true : false);
+  case "low": return out([
+    `${hi}${/not good enough|useless|failure|worthless/.test(t) ? "that voice saying you are not good enough is loud, but it is not a fair judge. Training is built to stretch everyone, and struggling is part of it, not proof you do not belong" : "feeling low, flat or like giving up is heavy to carry, especially while you still have to show up every day"}.`,
+    trend(),
+    "What helps:\n1. Do one small thing today that has nothing to do with training: a call, a song, ten minutes outside.\n2. Tell one person you trust how you are actually doing. You do not need to explain everything.\n3. Keep doing the daily check-in. It shows whether this is a bad week or something that needs more support."],
+    ["mh"], persistent || (weeks != null && weeks >= 2) ? "When low mood lasts two weeks or more, it is worth talking to someone. Please" : true);
+  case "stress": return out([
+    `${hi}${/exam|test|course|assessment|ippt/.test(t) ? "pressure before an assessment is normal. A bit of it sharpens you; too much makes it hard to think" : "what you describe sounds like stress that has been building up rather than one single thing"}.`,
+    trend(),
+    "What helps:\n1. Split it in two: what you can act on this week, and what you cannot control. Pick one item from the first list and do it today.\n2. When it spikes, breathe out longer than you breathe in (in for 4, out for 6) for one minute. It slows your heart rate.\n3. Tell your buddy. Saying it out loud usually makes it smaller."],
+    ["mh", "chain"], persistent ? "Your check-ins suggest this has been going on a while. If you want to talk it through," : false);
+  case "ord": return out([
+    `${hi}you are ${c.pct}% of the way through, with ${c.left} days to ORD${c.left <= 100 ? ". You are in the final 100 days" : ""}. ${/bored|pointless|waste|motivat/.test(t) ? "Feeling flat or that it is pointless is common in the middle stretch, when the novelty is gone and the end still feels far." : ""}`,
+    "What helps:\n1. Set a goal that is yours, not the army's: a better 2.4 km time, saving a set amount, a course or skill for after ORD.\n2. Break the time into chunks: the next bookout, the next exercise, the next month.\n3. Add your own milestones in Timeline so you can see progress, not just a countdown.",
+    trend()], ["leave"], persistent ? true : false);
+  default: return out([
+    `${hi}thanks for sharing that.${trend() ? " " + trend() : ""}`,
+    "Tell me a little more so I can be specific: what happened, how long it has been going on, and how it is affecting you (sleep, mood, training). I can help with sleep and duty, your commanders, fitness and injuries, family and bookout, money, stress and low mood."],
+    [], persistent ? true : false);
+  }
 }
 function ventOverview(text) {
   const all = text.toLowerCase(), themes = [];
+  if (CRISIS.test(all)) return `What stands out\nYou wrote about not wanting to be here or hurting yourself. That matters.\n\nPlease reach out now\n1. If you are in danger, call 995 or tell the nearest person in camp.\n2. Samaritans of Singapore: 1767, any time.\n3. Message ${WA_SHOW} on WhatsApp. "I need to talk" is enough.`;
   if (/(sleep|tired|fatigue|night)/.test(all)) themes.push("sleep and fatigue");
   if (/(sergeant|commander|sir\b|shout|told what to do)/.test(all)) themes.push("leadership and control");
   if (/(family|home|miss)/.test(all)) themes.push("time away from family");
   if (/(stress|worried|anxious|pressure|overwhelm|not good enough)/.test(all)) themes.push("self-doubt and stress");
   if (!themes.length) themes.push("general frustration");
-  return `What stands out\nMain themes: ${themes.join(", ")}.\nTone: strained but coping. Nothing here suggests immediate risk.\n\nSuggested next steps\n1. Pick the single biggest theme and raise it with someone you trust this week.\n2. Log your mood tonight so the trend is visible.\n3. If it continues for several days, speak to your commander or the medical officer.`;
+  return `What stands out\nMain themes: ${themes.join(", ")}.\nTone: strained but coping. Nothing here suggests immediate risk.\n\nSuggested next steps\n1. Pick the single biggest theme and raise it with someone you trust this week.\n2. Log your mood tonight so the trend is visible.\n3. If it keeps coming back, message ${WA_SHOW} on WhatsApp to talk it through.`;
 }
+const waLink = () => `https://wa.me/${WA_NUM}?text=${encodeURIComponent("Hi, I'm using Ordinal and would like to talk.")}`;
 
 /* ---------- state ---------- */
 const newW = () => ({ step: 0, answers: {}, notes: [], done: false });
@@ -335,11 +471,12 @@ function filteredEntries() {
 }
 function aiBubble(m, q, fresh) {
   const src = getSet().sources ? (m.sources || []).map(k => '<span class="chip green">' + esc(SOURCES[k]) + "</span>").join("") : "";
-  return '<div class="msg ai' + (fresh ? " fresh" : "") + '">' + highlight(m.text, q) + (m.flag ? '<div class="flag">' + esc(m.flag) + "</div>" : "") + (src ? '<div class="src">' + src + "</div>" : "") + "</div>";
+  return '<div class="msg ai' + (fresh ? " fresh" : "") + '">' + highlight(m.text, q) + (m.flag ? '<div class="flag">' + esc(m.flag) + "</div>" : "") + (src ? '<div class="src">' + src + "</div>" : "")
+    + (m.contact ? '<a class="btn sm wa" href="' + waLink() + '" target="_blank" rel="noopener">Message ' + WA_SHOW + " on WhatsApp</a>" : "") + "</div>";
 }
 function entryHtml(e, q) {
   const fr = id => state.fresh.has(id) ? " fresh" : "";
-  const p = e.type === "chat" ? chatParts(e) : { me: e.text, ai: null };
+  const p = e.type === "chat" ? chatParts(e) : { me: e.text, ai: e.reply || null };
   const label = e.type === "written" || e.type === "chat" ? "" : '<span class="chip' + (e.type === "vent" ? " private" : "") + '">' + (e.type === "vent" ? "Private vent" : TYPE_LABEL[e.type] || esc(e.type)) + "</span>";
   const acts = (e.type === "chat" ? "" : '<button class="link-btn" data-edit="' + e.id + '">Edit</button>') + (e.type === "vent" ? '<button class="link-btn" data-ovp="' + e.id + '">Overview</button>' : "") + '<button class="link-btn" data-del="' + e.id + '">Delete</button>';
   return '<div class="eg" data-id="' + e.id + '"><div class="msg me' + (e.type === "vent" ? " vent" : "") + fr(e.id) + '"><span class="m-text">' + highlight(p.me, q) + '</span></div>'
@@ -383,7 +520,7 @@ function companionReply(id, text) {
   typing(true);
   setTimeout(() => {
     const r = mockReply(text);
-    if (getSet().brief) { const p = r.text.split("\n\n"); if (p.length > 2) r.text = p[0] + "\n\n" + p[p.length - 1]; }
+    if (getSet().brief && !CRISIS.test(text)) { const p = r.text.split("\n\n"); if (p.length > 2) r.text = p[0] + "\n\n" + p[p.length - 1]; }
     const ents = getEntries(), e = ents.find(x => x.id === id); if (e) { e.reply = r; store.set("entries", ents); }
     state.fresh.delete(id); state.fresh.add("r" + id);
     if ($("#jList")) { typing(false); refreshJournal(); toBottom(); }
@@ -543,6 +680,7 @@ const bind = {
       const t = ta.value.trim(); if (!t) { toast("Write or say something first"); return; }
       micStop(); const m = state.mode, ents = getEntries();
       const en = { id: Date.now(), ts: Date.now(), type: m === "vent" ? "vent" : m === "ask" ? "chat" : state.jVoice ? "voice" : "written", tags: m === "vent" ? [] : autoTags(t), text: t };
+      if (m !== "ask" && CRISIS.test(t)) en.reply = mockReply(t); // notes and vents get the crisis support reply too
       ents.push(en); store.set("entries", ents); state.fresh.add(en.id);
       ta.value = ""; store.set("journalDraft", ""); state.jVoice = false; grow(); sync();
       state.jFilter = "all"; $$("#jTools [data-f]").forEach(x => x.setAttribute("aria-pressed", x.dataset.f === "all"));

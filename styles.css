@@ -381,3 +381,5 @@ body.focus .exit-focus { display: block; position: fixed; top: 14px; right: 14px
 .auth-new[hidden] { display: none; }
 .auth-2 { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
 .auth-err { color: var(--clay); font-size: .875rem; min-height: 1.2em; }
+.msg.ai .wa { margin-top: 12px; background: #1f7a4d; color: #fff; text-decoration: none; }
+.msg.ai .wa:hover { background: #17603c; }
