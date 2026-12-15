@@ -123,11 +123,12 @@ function loadReal(profiles, rows) {
   const idx = {};
   profiles.forEach(pr => {
     const co = COMPANIES.indexOf(pr.company), pl = LIVE_PLT.findIndex(x => x[0] === pr.platoon); if (co < 0 || pl < 0 || people.length >= N) return; // shortcut: capped at N (2,400) recruits, raise N past that
-    const p = { i: people.length, id: "R-" + pr.id.slice(0, 8).toUpperCase(), co, pl, unit: LIVE_PLT[pl][1], name: pr.name, section: pr.section || "" }; // name and section are typed by recruits: always esc()
+    const p = { i: people.length, id: "R-" + pr.id.slice(0, 8).toUpperCase(), co, pl, unit: LIVE_PLT[pl][1], name: pr.name, section: pr.section || "", lastDay: -1 }; // name and section are typed by recruits: always esc()
     people.push(p); byId[p.id] = p; idx[pr.id] = p.i;
   });
   rows.forEach(c => {
     const i = idx[c.user_id], d = TODAY - Math.round((t0 - new Date(c.day + "T00:00:00")) / DAY);
+    if (i != null && d >= 0 && d <= TODAY) people[i].lastDay = Math.max(people[i].lastDay, d); // any answer counts as checked in
     if (i == null || !c.mood || d < 0 || d > TODAY) return; // the score is built on mood, so days without it are skipped
     const k = i * D + d;
     mood[k] = c.mood; stress[k] = c.stress || 3; energy[k] = c.energy || 3; // skipped questions count as middling
@@ -186,6 +187,8 @@ function boot() {
   const theme = () => document.documentElement.dataset.theme === "dark" ? "dark" : "light";
   const heat = v => !Number.isFinite(v) ? "transparent" /* nobody in that unit or period */ : HEAT[theme()][clamp(Math.floor((v - 20) / 5), 0, 5)];
   const lastSeen = p => { for (let d = TODAY; d >= 0; d--) if (mood[p.i * D + d]) return d; return -1; };
+  const lastDay = p => p.lastDay ?? lastSeen(p), missing = () => scope().filter(p => lastDay(p) !== TODAY);
+  const unitOf = p => p.unit + (p.section ? " · " + esc(p.section) : "");
   const ago = d => d < 0 ? "Never" : d === TODAY ? "Today" : d === TODAY - 1 ? "Yesterday" : (TODAY - d) + " days ago";
   const groupsFor = () => st.co < 0
     ? COMPANIES.map((name, c) => ({ name, ps: people.filter(p => p.co === c) }))
@@ -536,6 +539,7 @@ function boot() {
     $("bellCount").textContent = unread ? (unread > 99 ? "99+" : unread) : "";
     $("bell").setAttribute("aria-label", `Notifications, ${unread} unread`);
     $("flagCount").textContent = active || "";
+    const mc = missing().length; $("missCount").textContent = mc || ""; $("missCount").setAttribute("aria-label", mc + " not done");
     $("refreshBtn").hidden = !st.pending; $("refreshBtn").textContent = st.pending + (st.pending === 1 ? " new check-in" : " new check-ins") + " · Refresh";
     $("liveBtn").innerHTML = `<span class="live-dot ${st.live ? "on" : "off"}"></span> ${st.live ? "Live" : "Paused"}`;
     $("liveBtn").setAttribute("aria-pressed", st.live);
@@ -587,6 +591,19 @@ function boot() {
     st.pending += Math.max(0, rowCount - n0); chrome();
   }
 
+  /* ---------- Not done today ---------- */
+  function renderMissing() {
+    const ps = scope(), miss = missing().sort((a, b) => lastDay(a) - lastDay(b) || a.unit.localeCompare(b.unit)), hidden = sb ? Math.max(0, ENROLLED - people.length) : 0, MAX = 300;
+    const row = p => { const ld = lastDay(p); return `<tr class="trow"><td class="id"><button data-open="${p.id}">${p.name ? esc(p.name) : p.id}</button></td><td>${unitOf(p)}</td><td>${ago(ld)}</td><td class="n">${ld < 0 ? "-" : TODAY - ld}</td></tr>`; };
+    view.innerHTML = `<p class="privacy">Recruits who share check-ins and have not answered today's questions. Only whether they checked in is used here.</p>
+      <section class="card"><div class="card-head"><h2>Not done today<small>${fmtD(TODAY)}: ${miss.length} of ${ps.length} recruits sharing check-ins have not answered yet.${hidden ? ` ${hidden} more signed up without sharing, so they cannot be listed by name.` : ""}</small></h2>${miss.length ? `<button class="btn ghost sm" data-copymiss>Copy list</button>` : ""}</div>
+      ${miss.length ? `<div class="scroll"><table class="t"><thead><tr><th>Recruit</th><th>Unit</th><th>Last check-in</th><th class="n">Days missed</th></tr></thead><tbody>${miss.slice(0, MAX).map(row).join("")}</tbody></table></div>${miss.length > MAX ? `<p class="muted small">Showing the first ${MAX}. Copy list has all ${miss.length}.</p>` : ""}` : `<p class="muted">Everyone sharing check-ins has answered today.</p>`}</section>`;
+  }
+  function copyMissing() {
+    const miss = missing(), txt = `Not done today (${fmtD(TODAY)}): ${miss.length}\n` + miss.map(p => `- ${p.name || p.id}, ${p.unit}${p.section ? ", " + p.section : ""} (last check-in: ${ago(lastDay(p)).toLowerCase()})`).join("\n");
+    navigator.clipboard.writeText(txt).then(() => toast(`Copied ${miss.length} names. Paste into WhatsApp or a message.`), () => toast("This browser blocked the clipboard. Try again from a desktop browser."));
+  }
+
   /* ---------- export ---------- */
   function exportCsv(kind) {
     const rows = kind === "flagged" ? flaggedRows().map(r => r.p) : scope();
@@ -600,7 +617,7 @@ function boot() {
   function render() {
     document.querySelectorAll("[role=tab]").forEach(b => b.setAttribute("aria-selected", b.dataset.tab === st.tab));
     if (sb && !people.length) return empty();
-    st.pending = 0; ({ overview: renderOverview, flagged: renderFlagged, report: renderReport })[st.tab](); chrome();
+    st.pending = 0; ({ overview: renderOverview, flagged: renderFlagged, missing: renderMissing, report: renderReport })[st.tab](); chrome();
   }
   const fillUnits = () => { $("unit").innerHTML = `<option value="-1">All companies</option>` + COMPANIES.map((c, k) => `<option value="${k}">${coName(k)}</option>`).join(""); $("unit").value = st.co; };
   fillUnits();
@@ -615,6 +632,7 @@ function boot() {
     else if ("more" in ds) { st.show += 60; renderFlagTable(); }
     else if (ds.range) { st.range = +ds.range; st.show = 60; render(); }
     else if (ds.export) exportCsv(ds.export);
+    else if ("copymiss" in ds) copyMissing();
     else if (ds.note) { const n = notes[+ds.note]; $("notif").hidden = true; openDrawer(n.id); }
     else if ("readall" in ds) { notes.forEach(n => { n.read = true; }); chrome(); }
     else if (t.id === "bell") { const open = $("notif").hidden; $("notif").hidden = !open; t.setAttribute("aria-expanded", open); if (open) renderNotif(); }

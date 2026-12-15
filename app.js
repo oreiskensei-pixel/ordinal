@@ -653,6 +653,7 @@ function viewSettings() {
     <div class="set-row"><div><b>Voice language</b><small>For speaking instead of typing</small></div><select class="field" id="setLang" aria-label="Voice language"><option value="en-SG">English (Singapore)</option><option value="en-GB">English (UK)</option><option value="en-US">English (US)</option><option value="zh-CN">Chinese (Mandarin)</option><option value="ms-MY">Malay</option></select></div></section>
   ${sb ? (() => { const p = prof(); return `<h2 class="set-title">Account</h2><section class="card set-group">
     ${p ? `<div class="set-row"><div><b>Share check-in scores</b><small>Welfare staff see your mood, stress and energy scores and your platoon. Never your journal, Ask or Vent text. Turning this off deletes the scores already shared.</small></div>${tog("share", p.share, "Share check-in scores")}</div>` : ""}
+    ${p ? "" : `<div class="set-row"><div><b>Staff account</b><small>This account has no recruit profile, so check-ins stay on this phone and are not shared. To test sharing, sign out and create a recruit account with another email.</small></div></div>`}
     <div class="set-row"><div><b>Signed in</b><small>${esc(me.email)}${p ? " · " + esc(ordUnit(p)) + (p.section ? " · " + esc(p.section) : "") : ""}</small></div><button class="btn quiet sm" id="signOut">Sign out</button></div></section>`; })() : ""}
   <h2 class="set-title">Your data</h2><section class="card set-group">
     <div class="set-row"><div><b>Erase everything</b><small>Removes entries, vents, check-ins and settings from this device${sb ? ", and any scores you shared" : ""}</small></div><button class="btn danger sm" id="eraseBtn">Erase all data</button></div></section>
@@ -816,6 +817,7 @@ async function start() {
     sb.from("profiles").select("name,company,platoon,section,share").eq("id", me.id).maybeSingle().then(({ data: p, error }) => {
       if (error) return;
       store.set("profile", p);
+      if (!p) toast("This is a staff account. Check-ins stay on this phone. Recruits use their own account.");
       if (p?.name && !getSet().name) { store.set("settings", { ...getSet(), name: p.name.split(" ")[0].slice(0, 24) }); applySettings(); }
       if (curView === "settings") repaint();
       syncCheckins();

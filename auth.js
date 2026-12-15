@@ -22,7 +22,8 @@ function ordAuthScreen(sb, { sub, recruit }) {
       <label>Name<input class="field" name="name" maxlength="40" autocomplete="name"></label>
       <div class="auth-2"><label>Company<select class="field" name="company">${opt(ORD_COMPANIES)}</select></label>
       <label>Platoon<select class="field" name="platoon">${opt(ORD_PLATOONS)}</select></label></div>
-      <label>Section (optional)<input class="field" name="section" maxlength="40" placeholder="Type your section name" autocomplete="off"></label></div>` : ""}
+      <label>Section (optional)<input class="field" name="section" maxlength="40" placeholder="Type your section name" autocomplete="off"></label>
+      <label class="auth-check"><input type="checkbox" name="share"><span>Share my check-in numbers (mood, stress, energy) with welfare staff. Never my journal, Ask or Vent text. You can change this in Settings.</span></label></div>` : ""}
     <label>Email<input class="field" name="email" type="email" autocomplete="email" required></label>
     <label>Password<input class="field" name="password" type="password" autocomplete="current-password" required></label>
     <p class="auth-err" role="alert"></p>
@@ -47,7 +48,7 @@ function ordAuthScreen(sb, { sub, recruit }) {
     if (signup && recruit && !f.name.value.trim()) { err.textContent = "Enter your name."; return; }
     go.disabled = true; err.textContent = "";
     const r = signup
-      ? await sb.auth.signUp({ email, password, options: { data: recruit ? { name: f.name.value.trim(), company: f.company.value, platoon: f.platoon.value, section: f.section.value.trim() } : {} } })
+      ? await sb.auth.signUp({ email, password, options: { data: recruit ? { name: f.name.value.trim(), company: f.company.value, platoon: f.platoon.value, section: f.section.value.trim(), share: f.share.checked } : {} } })
       : await sb.auth.signInWithPassword({ email, password });
     go.disabled = false;
     if (r.error) { err.textContent = /fetch/i.test(r.error.message) ? "No connection. Try again when you are online." : r.error.message; return; }

@@ -28,3 +28,10 @@ assert(A.bandOf(now(low)) === 3 && A.bandOf(now(fine)) === 0, "bands " + now(low
 assert.strictEqual(A.factor[low.i * A.D + A.TODAY], 0, "Sleep maps to factor 0");
 assert.strictEqual(A.factor[fine.i * A.D + A.TODAY], -1, "good-day answers are not hardship factors");
 console.log("live ok", now(low), now(fine));
+
+// "Not done today": any answer counts, even with mood skipped
+A.loadReal([{ id: "d-1", name: "Done", company: "AOF 1st Coy", platoon: "2" }, { id: "s-2", name: "Skipped mood", company: "AOF 1st Coy", platoon: "2" }, { id: "y-3", name: "Yesterday", company: "AOF 1st Coy", platoon: "3" }, { id: "n-4", name: "Never", company: "AOF 1st Coy", platoon: "Taskforce" }],
+  [{ user_id: "d-1", day: day(0), mood: 4, stress: 2, energy: 4 }, { user_id: "s-2", day: day(0), mood: null, stress: 3, energy: null }, { user_id: "y-3", day: day(1), mood: 3, stress: 3, energy: 3 }]);
+assert.deepStrictEqual(A.people.map(p => p.lastDay === A.TODAY), [true, true, false, false], "checked in today");
+assert.deepStrictEqual(A.people.map(p => p.lastDay), [A.TODAY, A.TODAY, A.TODAY - 1, -1]);
+console.log("not-done ok");
