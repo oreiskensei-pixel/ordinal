@@ -45,6 +45,9 @@ create function public.handle_new_user() returns trigger
 language plpgsql security definer set search_path = '' as $$
 begin
   if new.raw_user_meta_data ? 'company' then
+    if not coalesce((new.raw_user_meta_data ->> 'share')::boolean, false) then
+      raise exception 'Recruits must agree to share check-in numbers';
+    end if;
     insert into public.profiles (id, name, company, platoon, section, share)
     values (new.id, coalesce(new.raw_user_meta_data ->> 'name', ''), new.raw_user_meta_data ->> 'company', new.raw_user_meta_data ->> 'platoon',
             nullif(btrim(new.raw_user_meta_data ->> 'section'), ''), coalesce((new.raw_user_meta_data ->> 'share')::boolean, false));

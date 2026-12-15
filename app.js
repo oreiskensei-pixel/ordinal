@@ -811,7 +811,7 @@ async function start() {
     // offline: getSession retries an expired token for a long time, so open with the last signed-in account instead
     const saved = () => { try { return JSON.parse(localStorage.getItem("sb-dnwdymqfqrzhezkwfsxl-auth-token")); } catch { return null; } };
     const data = navigator.onLine ? (await sb.auth.getSession()).data : { session: saved() };
-    if (!data.session?.user) { applySettings(); ordAuthScreen(sb, { recruit: true, sub: "Your journal stays on this phone. Welfare staff see your check-in scores only if you turn sharing on." }); return; }
+    if (!data.session?.user) { applySettings(); ordAuthScreen(sb, { recruit: true, sub: "Your journal, Ask and Vent stay on this phone. Welfare staff only see your check-in numbers." }); return; }
     me = data.session.user; P = "ord." + me.id + ".";
     // not awaited: offline, the app opens from the cached profile instead of waiting on the network
     sb.from("profiles").select("name,company,platoon,section,share").eq("id", me.id).maybeSingle().then(({ data: p, error }) => {

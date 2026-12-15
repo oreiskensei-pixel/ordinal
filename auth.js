@@ -46,6 +46,7 @@ function ordAuthScreen(sb, { sub, recruit }) {
     if (!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(email)) { err.textContent = "Enter a valid email address."; return; }
     if (password.length < 8) { err.textContent = "Password must be at least 8 characters."; return; }
     if (signup && recruit && !f.name.value.trim()) { err.textContent = "Enter your name."; return; }
+    if (signup && recruit && !f.share.checked) { err.textContent = "Tick the box to share your check-in numbers. It is needed to create an account."; return; }
     go.disabled = true; err.textContent = "";
     const r = signup
       ? await sb.auth.signUp({ email, password, options: { data: recruit ? { name: f.name.value.trim(), company: f.company.value, platoon: f.platoon.value, section: f.section.value.trim(), share: f.share.checked } : {} } })
